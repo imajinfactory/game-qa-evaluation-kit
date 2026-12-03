@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game QA Evaluation Kit — Evaluate</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #f4f4f5; color: #18181b; line-height: 1.5; }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  h2 { font-size: 18px; margin: 28px 0 8px; border-bottom: 1px solid #d4d4d8; padding-bottom: 6px; }
+  p.sub { color: #52525b; margin: 0 0 16px; }
+  section { background: #fff; border: 1px solid #e4e4e7; border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+  label { display: block; font-weight: 600; font-size: 14px; margin: 10px 0 4px; }
+  input[type="text"], select, textarea { width: 100%; padding: 9px 10px; border: 1px solid #d4d4d8; border-radius: 8px; font: inherit; background: #fff; }
+  textarea { min-height: 64px; resize: vertical; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; }
+  .row > div { flex: 1; min-width: 180px; }
+  .cat { border: 1px solid #e4e4e7; border-radius: 8px; padding: 12px; margin-bottom: 10px; }
+  .cat header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .cat h3 { margin: 0; font-size: 15px; }
+  .cat p { margin: 4px 0 8px; color: #52525b; font-size: 14px; }
+  .cat .score-line { display: flex; align-items: center; gap: 8px; }
+  .cat .score-line select { width: 120px; }
+  .score-val { font-weight: 700; }
+  button { font: inherit; padding: 9px 14px; border-radius: 8px; border: 1px solid #d4d4d8; background: #fff; cursor: pointer; }
+  button.primary { background: #4f46e5; border-color: #4f46e5; color: #fff; }
+  button.danger { background: #fff; border-color: #e11d48; color: #e11d48; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  #findings-list { list-style: none; padding: 0; margin: 12px 0 0; }
+  #findings-list li { border: 1px solid #e4e4e7; border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
+  #findings-list .meta { font-size: 13px; color: #52525b; }
+  #findings-list button { margin-top: 6px; padding: 4px 10px; font-size: 13px; }
+  #summary { white-space: pre-wrap; background: #fafafa; border: 1px solid #e4e4e7; border-radius: 8px; padding: 12px; min-height: 120px; font-size: 14px; }
+  .decision { font-size: 20px; font-weight: 800; margin: 4px 0; }
+  .decision.approve { color: #15803d; }
+  .decision.redo { color: #b45309; }
+  .decision.reject { color: #be123c; }
+  #decision-reason { color: #52525b; }
+  .hint { font-size: 13px; color: #71717a; }
+  .error { color: #be123c; font-size: 13px; min-height: 18px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Game QA Evaluation</h1>
+  <p class="sub">Audit a game against its GDD and rubric. Score each category, log what you find, and get a decision you can defend.</p>
+
+  <section aria-labelledby="game-h">
+    <h2 id="game-h">Game under review</h2>
+    <div class="row">
+      <div>
+        <label for="game-title">Game title</label>
+        <input type="text" id="game-title" placeholder="e.g. Demo build 12">
+      </div>
+      <div>
+        <label for="gdd-ref">GDD / design reference</label>
+        <input type="text" id="gdd-ref" placeholder="e.g. GDD v2, 3 Dec 2026">
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <label for="reviewer">Reviewer</label>
+        <input type="text" id="reviewer" placeholder="e.g. Andi Hafitz Khanz">
+      </div>
+      <div>
+        <label for="build">Build tested</label>
+        <input type="text" id="build" placeholder="e.g. Web build, Chrome">
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="scores-h">
+    <h2 id="scores-h">Category scores <span class="hint">(0 = broken, 5 = ready)</span></h2>
+    <div id="categories"></div>
+    <p>Average score: <strong id="avg-score">—</strong> <span class="hint" id="avg-hint">Score all 5 categories to see the average.</span></p>
+  </section>
+
+  <section aria-labelledby="findings-h">
+    <h2 id="findings-h">Findings</h2>
+    <p class="sub">One finding per problem. Be specific: what happened, where, and what should change.</p>
+    <div class="row">
+      <div>
+        <label for="f-category">Category</label>
+        <select id="f-category"></select>
+      </div>
+      <div>
+        <label for="f-severity">Severity</label>
+        <select id="f-severity">
+          <option value="minor">Minor</option>
+          <option value="major">Major</option>
+          <option value="blocker">Blocker</option>
+        </select>
+      </div>
+    </div>
+    <label for="f-what">What I found</label>
+    <textarea id="f-what" placeholder="e.g. The jump has no landing feedback, so it feels floaty."></textarea>
+    <label for="f-where">Where it happened</label>
+    <input type="text" id="f-where" placeholder="e.g. Level 1, second platform">
+    <label for="f-fix">What should change</label>
+    <textarea id="f-fix" placeholder="e.g. Add a small squash and a dust puff on landing."></textarea>
+    <p class="error" id="f-error" role="alert"></p>
+    <div class="actions">
+      <button type="button" id="add-finding" class="primary">Add finding</button>
+    </div>
+    <ul id="findings-list"></ul>
+    <p class="hint" id="findings-empty">No findings yet. A clean run with no findings is fine — say so in the summary.</p>
+  </section>
+
+  <section aria-labelledby="decision-h">
+    <h2 id="decision-h">Decision</h2>
+    <p class="decision" id="decision">Not decided yet</p>
+    <p id="decision-reason">Score all 5 categories first. A blocker finding means Reject. A major finding or an average below 3.5 means Redo.</p>
+    <div class="actions">
+      <button type="button" id="build-summary" class="primary">Build summary</button>
+      <button type="button" id="copy-summary">Copy summary</button>
+      <button type="button" id="download-summary">Download .md</button>
+      <button type="button" id="reset-all" class="danger">Reset</button>
+    </div>
+    <p class="hint" id="copy-status"></p>
+    <h2>Summary</h2>
+    <div id="summary">Press “Build summary” to generate the written feedback.</div>
+  </section>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  var CATEGORIES = [
+    { id: "feel", name: "Game Feel", desc: "Does the game respond clearly? Jumps, hits, and feedback should match the action." },
+    { id: "balance", name: "Balance", desc: "Is the difficulty fair? Does the game match what the GDD promises?" },
+    { id: "visual", name: "Visual Polish", desc: "Is the look consistent? Readable, clean, and true to the design reference?" },
+    { id: "bugs", name: "Technical Bugs", desc: "Does it run without breaking? Crashes, stuck states, and broken interactions." },
+    { id: "ui", name: "UI Clarity", desc: "Can the player tell what to do? Menus, HUD, and instructions should be clear." }
+  ];
+
+  var scores = {};
+  var findings = [];
+  var nextFindingId = 1;
+
+  var categoriesEl = document.getElementById("categories");
+  var avgEl = document.getElementById("avg-score");
+  var avgHintEl = document.getElementById("avg-hint");
+  var decisionEl = document.getElementById("decision");
+  var reasonEl = document.getElementById("decision-reason");
+  var findingsListEl = document.getElementById("findings-list");
+  var findingsEmptyEl = document.getElementById("findings-empty");
+  var summaryEl = document.getElementById("summary");
+  var copyStatusEl = document.getElementById("copy-status");
+
+  function categoryName(id) {
+    for (var i = 0; i < CATEGORIES.length; i++) {
+      if (CATEGORIES[i].id === id) return CATEGORIES[i].name;
+    }
+    return id;
+  }
+
+  function buildCategories() {
+    var fCat = document.getElementById("f-category");
+    CATEGORIES.forEach(function (cat) {
+      var opt = document.createElement("option");
+      opt.value = cat.id;
+      opt.textContent = cat.name;
+      fCat.appendChild(opt);
+
+      var wrap = document.createElement("div");
+      wrap.className = "cat";
+      var header = document.createElement("header");
+      var h3 = document.createElement("h3");
+      h3.textContent = cat.name;
+      var val = document.createElement("span");
+      val.className = "score-val";
+      val.id = "score-val-" + cat.id;
+      val.textContent = "Not scored";
+      header.appendChild(h3);
+      header.appendChild(val);
+      wrap.appendChild(header);
+      var p = document.createElement("p");
+      p.textContent = cat.desc;
+      wrap.appendChild(p);
+      var line = document.createElement("div");
+      line.className = "score-line";
+      var label = document.createElement("label");
+      label.setAttribute("for", "score-" + cat.id);
+      label.textContent = "Score";
+      var select = document.createElement("select");
+      select.id = "score-" + cat.id;
+      select.setAttribute("data-cat", cat.id);
+      var blank = document.createElement("option");
+      blank.value = "";
+      blank.textContent = "—";
+      select.appendChild(blank);
+      for (var s = 0; s <= 5; s++) {
+        var o = document.createElement("option");
+        o.value = String(s);
+        o.textContent = String(s);
+        select.appendChild(o);
+      }
+      select.addEventListener("change", function () {
+        var cid = this.getAttribute("data-cat");
+        if (this.value === "") {
+          delete scores[cid];
+        } else {
+          scores[cid] = parseInt(this.value, 10);
+        }
+        document.getElementById("score-val-" + cid).textContent =
+          this.value === "" ? "Not scored" : this.value + " / 5";
+        updateDecision();
+      });
+      line.appendChild(label);
+      line.appendChild(select);
+      wrap.appendChild(line);
+      var noteLabel = document.createElement("label");
+      noteLabel.setAttribute("for", "note-" + cat.id);
+      noteLabel.textContent = "Notes";
+      wrap.appendChild(noteLabel);
+      var note = document.createElement("textarea");
+      note.id = "note-" + cat.id;
+      note.placeholder = "Short notes for this category.";
+      wrap.appendChild(note);
+      categoriesEl.appendChild(wrap);
+    });
+  }
+
+  function scoredCount() {
+    var n = 0;
+    CATEGORIES.forEach(function (c) { if (scores[c.id] !== undefined) n++; });
+    return n;
+  }
+
+  function average() {
+    if (scoredCount() < CATEGORIES.length) return null;
+    var total = 0;
+    CATEGORIES.forEach(function (c) { total += scores[c.id]; });
+    return total / CATEGORIES.length;
+  }
+
+  function countSeverity(sev) {
+    var n = 0;
+    findings.forEach(function (f) { if (f.severity === sev) n++; });
+    return n;
+  }
+
+  function decide() {
+    var avg = average();
+    if (avg === null) {
+      return { label: "Not decided yet", cls: "", reason: "Score all 5 categories first. A blocker finding means Reject. A major finding or an average below 3.5 means Redo." };
+    }
+    var blockers = countSeverity("blocker");
+    var majors = countSeverity("major");
+    if (blockers > 0) {
+      return { label: "Reject", cls: "reject", reason: blockers + (blockers === 1 ? " blocker finding" : " blocker findings") + " — the game cannot go forward in this state. It should be discarded and restarted from scratch." };
+    }
+    if (avg < 3.5 || majors > 0) {
+      var why = avg < 3.5 ? "Average score " + avg.toFixed(1) + " is below 3.5." : "";
+      if (majors > 0) why += (why ? " " : "") + majors + (majors === 1 ? " major finding" : " major findings") + " need fixing.";
+      return { label: "Redo", cls: "redo", reason: why + " Send it back to the developer with the findings below as revision notes." };
+    }
+    return { label: "Approve", cls: "approve", reason: "Average score " + avg.toFixed(1) + ", no blocker or major findings. The game matches the GDD well enough to move to the final review layer." };
+  }
+
+  function updateDecision() {
+    var avg = average();
+    if (avg === null) {
+      avgEl.textContent = "—";
+      avgHintEl.textContent = "Score all 5 categories to see the average.";
+    } else {
+      avgEl.textContent = avg.toFixed(1) + " / 5";
+      avgHintEl.textContent = scoredCount() + " of 5 categories scored.";
+    }
+    var d = decide();
+    decisionEl.textContent = d.label;
+    decisionEl.className = "decision" + (d.cls ? " " + d.cls : "");
+    reasonEl.textContent = d.reason;
+  }
+
+  function renderFindings() {
+    findingsListEl.innerHTML = "";
+    findingsEmptyEl.style.display = findings.length === 0 ? "block" : "none";
+    findings.forEach(function (f) {
+      var li = document.createElement("li");
+      var title = document.createElement("strong");
+      title.textContent = categoryName(f.category) + " — " + f.severity;
+      li.appendChild(title);
+      var what = document.createElement("div");
+      what.textContent = f.what;
+      li.appendChild(what);
+      var meta = document.createElement("div");
+      meta.className = "meta";
+      meta.textContent = "Where: " + f.where + " | Fix: " + f.fix;
+      li.appendChild(meta);
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = "Remove";
+      btn.setAttribute("data-id", String(f.id));
+      btn.addEventListener("click", function () {
+        var id = parseInt(this.getAttribute("data-id"), 10);
+        findings = findings.filter(function (x) { return x.id !== id; });
+        renderFindings();
+        updateDecision();
+      });
+      li.appendChild(btn);
+      findingsListEl.appendChild(li);
+    });
+  }
+
+  function buildSummaryText() {
+    var title = document.getElementById("game-title").value.trim() || "[Game title]";
+    var gdd = document.getElementById("gdd-ref").value.trim() || "[GDD reference]";
+    var reviewer = document.getElementById("reviewer").value.trim() || "[Reviewer]";
+    var build = document.getElementById("build").value.trim() || "[Build tested]";
+    var d = decide();
+    var avg = average();
+    var lines = [];
+    lines.push("Game QA Review — " + title);
+    lines.push("GDD: " + gdd + " | Build: " + build + " | Reviewer: " + reviewer);
+    lines.push("");
+    lines.push("Decision: " + d.label + (avg === null ? "" : " (average " + avg.toFixed(1) + " / 5)"));
+    lines.push(d.reason);
+    lines.push("");
+    lines.push("Scores:");
+    CATEGORIES.forEach(function (c) {
+      var note = document.getElementById("note-" + c.id).value.trim();
+      var sc = scores[c.id] === undefined ? "not scored" : scores[c.id] + " / 5";
+      lines.push("- " + c.name + ": " + sc + (note ? " — " + note : ""));
+    });
+    lines.push("");
+    if (findings.length === 0) {
+      lines.push("Findings: none. I played through the build and found no blocking or major problems against the GDD.");
+    } else {
+      lines.push("Findings:");
+      findings.forEach(function (f, i) {
+        lines.push((i + 1) + ". [" + categoryName(f.category) + " — " + f.severity + "]");
+        lines.push("   What I found: " + f.what);
+        lines.push("   Where it happened: " + f.where);
+        lines.push("   Why it matters: it breaks the experience the GDD describes, so a player will notice it on a normal playthrough.");
+        lines.push("   What should change: " + f.fix);
+      });
+    }
+    return lines.join("\n");
+  }
+
+  document.getElementById("add-finding").addEventListener("click", function () {
+    var what = document.getElementById("f-what").value.trim();
+    var where = document.getElementById("f-where").value.trim();
+    var fix = document.getElementById("f-fix").value.trim();
+    var err = document.getElementById("f-error");
+    if (!what || !where || !fix) {
+      err.textContent = "Fill in all three fields: what you found, where it happened, and what should change.";
+      return;
+    }
+    err.textContent = "";
+    findings.push({
+      id: nextFindingId++,
+      category: document.getElementById("f-category").value,
+      severity: document.getElementById("f-severity").value,
+      what: what,
+      where: where,
+      fix: fix
+    });
+    document.getElementById("f-what").value = "";
+    document.getElementById("f-where").value = "";
+    document.getElementById("f-fix").value = "";
+    renderFindings();
+    updateDecision();
+  });
+
+  document.getElementById("build-summary").addEventListener("click", function () {
+    summaryEl.textContent = buildSummaryText();
+    copyStatusEl.textContent = "";
+  });
+
+  document.getElementById("copy-summary").addEventListener("click", function () {
+    var text = summaryEl.textContent;
+    function done() { copyStatusEl.textContent = "Summary copied."; }
+    function fail() { copyStatusEl.textContent = "Copy did not work in this browser — select the summary text and copy it by hand."; }
+    function fallbackCopy() {
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); done(); } catch (e) { fail(); }
+      document.body.removeChild(ta);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, fallbackCopy);
+    } else {
+      fallbackCopy();
+    }
+  });
+
+  document.getElementById("download-summary").addEventListener("click", function () {
+    var text = buildSummaryText();
+    var blob = new Blob([text], { type: "text/markdown" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    var title = document.getElementById("game-title").value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "game";
+    a.href = url;
+    a.download = "qa-review-" + title + ".md";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    summaryEl.textContent = text;
+  });
+
+  document.getElementById("reset-all").addEventListener("click", function () {
+    ["game-title", "gdd-ref", "reviewer", "build"].forEach(function (id) {
+      document.getElementById(id).value = "";
+    });
+    CATEGORIES.forEach(function (c) {
+      document.getElementById("score-" + c.id).value = "";
+      document.getElementById("note-" + c.id).value = "";
+      document.getElementById("score-val-" + c.id).textContent = "Not scored";
+    });
+    scores = {};
+    findings = [];
+    renderFindings();
+    updateDecision();
+    summaryEl.textContent = "Press “Build summary” to generate the written feedback.";
+    copyStatusEl.textContent = "";
+    document.getElementById("f-error").textContent = "";
+  });
+
+  buildCategories();
+  renderFindings();
+  updateDecision();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+# Editor and OS files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+
+# Review exports are personal working files, not part of the kit
+qa-review-*.md
